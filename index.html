@@ -1259,6 +1259,23 @@ article .links span { font-size:13px; color:var(--muted); }
 @media (max-width: 430px) {
   #tipOpen svg { display: none; }
 }
+#caseMessage{padding:12px 16px;margin:12px 0;background:var(--pale);color:var(--warm);border-radius:7px}
+.caseCopy{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;min-width:0;font-size:14px;color:var(--accent)}
+.caseCopy button[data-share-case]{display:inline-flex;align-items:center;gap:6px;min-height:38px;color:var(--accent);font-size:14px;font-weight:600;padding:4px 9px;white-space:nowrap;border:1px solid var(--line);border-radius:7px;background:var(--paper)}
+.caseCopy button[data-share-case]:hover,.caseCopy.copied button[data-share-case]{background:var(--tint);border-color:var(--accent)}
+.caseCopy svg:not(#brand svg){width:16px;height:16px}
+.caseCopy .caseFeedback:empty{display:none}.caseCopy .caseFeedback:not(:empty){font-size:13px;color:var(--accent);font-weight:500}
+.caseCopy .manualLink{flex:1 0 100%;box-sizing:border-box;max-width:100%;min-width:0;width:100%;font-size:15px;background:var(--paper);color:var(--ink);border:1px solid var(--accent);border-radius:5px;padding:7px}
+.caseCopy:has(.manualLink){width:100%}
+#list .story>.meta .caseCopy button{margin:0}
+#list .story>.meta .caseCopy button span{color:inherit}
+#list .meta .caseCopy {max-width:100%;position:relative}
+#list .meta .caseCopy .caseFeedback:not(:empty){position:absolute;right:0;bottom:calc(100% + 4px);background:var(--ink);color:var(--paper);white-space:nowrap;border-radius:6px;padding:4px 8px;z-index:1}
+#list .meta .caseCopy:has(.manualLink){flex-basis:100%}
+@media(max-width:600px){#list .meta .caseCopy button{padding-inline:10px;min-width:40px}#list .meta .caseCopy button span{display:none}#list .meta .caseCopy svg:not(#brand svg){width:18px;height:18px}}
+.brief>.caseCopy{margin-top:4px;margin-bottom:6px}
+@media(max-width:760px){.caseCopy button[data-share-case]{min-height:42px}.caseCopy .manualLink{font-size:16px}}
+
 </style>
 </head>
 <body>
@@ -1271,7 +1288,7 @@ article .links span { font-size:13px; color:var(--muted); }
 <button id="tipOpen" class="primary" type="button" aria-haspopup="dialog" aria-controls="modal"></button>
 <div id="preferences"><button id="scope" data-do="rules"></button><button id="lang" data-do="lang"></button><button id="theme" data-do="theme"></button></div>
 </div></header>
-<main class="wrap"><section id="fieldPicker"></section><nav id="views"></nav><p id="searchRange"></p><div id="platforms"></div><div id="checkTypes" hidden></div><div id="summary"></div>
+<main class="wrap"><!-- public-case-links --><div id="caseMessage" hidden role="status"></div><section id="fieldPicker"></section><nav id="views"></nav><p id="searchRange"></p><div id="platforms"></div><div id="checkTypes" hidden></div><div id="summary"></div>
 <div id="list" tabindex="-1"></div><nav id="pages"></nav></main>
 <footer class="wrap"></footer>
 <dialog id="modal" aria-labelledby="dialogTitle"><div class="head"><h2 id="dialogTitle"></h2>
@@ -2651,6 +2668,7 @@ function brief(a, title, checked, badges, question) {
     question.role === 'notice' ? t('通知所载问题', 'Issue in notice') : tr(actors[a.asked]);
   return `<div class="brief">
     <h3 id="questionTitle" tabindex="-1">${esc(language(a.point))}</h3>${title}
+    ${caseLinks.control(a)}
     ${milestones(a)}
     <p><b>${a.blId ? t('核查对象', 'Scope of check') : t('原文主张', 'Original claim')}</b> ${esc(language(a.original))}</p>
     ${a.basis ? '<p><b>' + t('对照', 'Comparison') + '</b> ' + esc(language(a.basis)) + '</p>' : ''}
@@ -2683,7 +2701,7 @@ function story(a, id, full = false) {
   const caption = shortSource.actor === 'table' ? t('论文源数据', 'Source data') : shortSource.platform === 'other' ? language(shortSource.label) : source + ' · ' + sourceLabel;
   const timeline = button('detail', t('时间线', 'Timeline') + ' (' + a.links.length + ')' +
     `<span class="srOnly"> · ${esc(language(a.topic))}: ${esc(language(a.point))}</span>` + icon('m9 5 7 7-7 7'), a.id);
-  return `${start}<div class="meta"><strong class="origin">${esc(language(a.topic))}</strong>${badges}${timeline}</div>
+  return `${start}<div class="meta"><strong class="origin">${esc(language(a.topic))}</strong>${badges}${timeline}${caseLinks.control(a)}</div>
     <h2>${button('detail', esc(language(a.point)), a.id, null, 'questionLink')}</h2>${title}
     ${milestones(a)}
     <p><b>${a.blId ? t('核查对象', 'Checked') : t('原文', 'Claim')}</b> ${esc(language(a.original))}</p>
@@ -2795,6 +2813,7 @@ function chrome() {
     '</span>' + button('rules', t('收录规则与许可', 'Scope and licenses'));
 }
 function draw() {
+  caseLinks.remember();
   renderFieldPicker();
   chrome();
   const batch = searchSpec.source === 'blacklight';
@@ -3289,7 +3308,7 @@ document.addEventListener('click', (e) => {
   }
   if (action === 'detail') {
     const row = cards.find((r) => r.key === key);
-    openPanel(row.issue?.hasDispute ? language(row.issue.topic) : t('证据与出处', 'Evidence and sources'), detail(row));
+    caseLinks.open(row);
     return;
   }
   if (action === 'dates') {
@@ -3384,6 +3403,198 @@ function loadBlock(start) {
   pending.catch(indexError);
   blocks.push(pending);
 }
+// A shared URL identifies a published issue, never its current rank or a private search.
+const caseLinks = (() => {
+  const canonical = 'https://academicwarrior.github.io/AcademicEvidence-site/';
+  const byId = new Map();
+  const pageStateKey = 'aeCaseLinkV1';
+  const message = $('#caseMessage');
+  let ready = false, replaying = false, active = null, returnPending = false;
+  const timers = new WeakMap();
+  const options = () => ({
+    tab: ['home','recent'], source: [...sourceCounts.keys()], role: Object.keys(sourceRoles),
+    kind: Object.keys(types), basis: allowedBases(), how: ['any','every'],
+    grade: ['A','B'], impact: ['core','potential','unknown','limited','scope'],
+    discussion: Object.keys(discussions), finding: Object.keys(findings),
+    answer: Object.keys(responses), access: Object.keys(availability),
+    decision: ['major','pending','clarified'], checkKind: Object.keys(checks),
+  });
+  function languageQuery() {
+    const p = new URLSearchParams();
+    if (en) p.set('lang','en');
+    return p;
+  }
+  function caseQuery(key) {
+    const p = languageQuery();
+    p.set('case',key);
+    return p;
+  }
+  function listQuery() {
+    const p = languageQuery();
+    for (const [key,choices] of Object.entries(options())) {
+      if (state[key] !== defaults[key] && choices.includes(state[key])) p.set(key,state[key]);
+    }
+    if (state.year) p.set('year', state.year);
+    for (const id of state.fields) p.append('field',id);
+    if (page && !state.q) p.set('page',String(page+1));
+    return p;
+  }
+  function readList(p, cached) {
+    Object.assign(state, defaults);
+    for (const [key,choices] of Object.entries(options())) {
+      const value=p.get(key);
+      if (choices.includes(value)) state[key]=value;
+    }
+    if (state.source !== 'blacklight') state.checkKind='';
+    if (years[state.basis]?.has(p.get('year'))) state.year=p.get('year');
+    state.fields=[...new Set(p.getAll('field').filter(id=>reader.names.has(id)))];
+    subfieldsOpen=cached?.expanded === true;
+    // Free text stays in the current history entry and is never put into the URL.
+    if (typeof cached?.q==='string') state.q=cached.q;
+    $('#q').value=state.q;
+    collect();
+    const wanted=cached?.page ?? Number(p.get('page'))-1;
+    page=Number.isSafeInteger(wanted)?Math.max(0,Math.min(wanted,Math.ceil(cards.length/pageSize)-1)):0;
+  }
+  function memo() {
+    return {list:listQuery().toString(),page,q:state.q,expanded:subfieldsOpen,scroll:window.scrollY || 0};
+  }
+  function save(method,p,info) {
+    if (!['http:','https:','file:'].includes(location.protocol)) return false;
+    const u = new URL(location.href);
+    u.search=p.toString();
+    u.hash='';
+    try {
+      history[method]({...history.state,[pageStateKey]:info},'',u.href);
+      return true;
+    } catch { return false; } // Some local-file viewers do not implement the History API.
+  }
+  function remember() {
+    if (!ready || replaying || returnPending || active) return;
+    message.hidden=true;
+    save('replaceState',listQuery(),memo());
+  }
+  function listFocus(key,scroll) {
+    const el=Array.from(document.querySelectorAll('#list [data-do="detail"]')).find(b=>b.dataset.key===key);
+    if (!el) return;
+    el.focus({preventScroll:true});
+    if (Number.isFinite(scroll)) window.scrollTo(0,Math.max(0,scroll));
+    else el.closest('article')?.scrollIntoView({block:'nearest'});
+  }
+  function present(row,fromList) {
+    active={key:row.key,fromList};
+    message.hidden=true;
+    openPanel(language(row.issue.topic),detail(row));
+    document.title=language(row.issue.topic)+' · '+t('学术查证','Academic Evidence');
+  }
+  function open(row) {
+    if (!row?.issue || !byId.has(row.key)) return;
+    clearTimeout(timer);
+    const context=memo();
+    save('replaceState',listQuery(),{...context,focus:row.key});
+    const pushed=save('pushState',caseQuery(row.key),{...context,key:row.key,fromList:true});
+    present(row,pushed);
+  }
+  function close() {
+    if (!active || modal.open || replaying) return;
+    const old=active;
+    active=null;
+    if (old.fromList && history.state?.[pageStateKey]?.key===old.key) {
+      returnPending=true;
+      history.back();
+    } else {
+      // A recipient has no in-site entry to go back to. Stay on the corresponding list page.
+      chrome();
+      remember();
+      listFocus(old.key);
+    }
+  }
+  function restore() {
+    if (!ready) return;
+    clearTimeout(timer);
+    replaying=true;
+    returnPending=false;
+    try {
+      const p=new URLSearchParams(location.search), ids=p.getAll('case');
+      const previous=history.state?.[pageStateKey];
+      const cached=previous && previous.key===(ids.length?ids[0]:undefined) ? previous : null;
+      const row=ids.length===1 ? byId.get(ids[0]) : null;
+      if (modal.open) modal.close();
+      active=null;
+      en=p.get('lang')==='en';
+      readList(row && cached ? new URLSearchParams(cached.list) : p,cached);
+      if (row) {
+        let pos=cards.findIndex(r=>r.key===row.key);
+        if (pos<0) {
+          // An old source filter must not hide a legitimate shared case.
+          readList(new URLSearchParams(),null);
+          pos=cards.findIndex(r=>r.key===row.key);
+        }
+        page=Math.floor(pos/pageSize);
+      }
+      draw();
+      message.hidden=true;
+      if (row) {
+        present(row,cached?.fromList===true);
+      } else if (ids.length) {
+        message.textContent=t('找不到这个公开案例。链接可能有误，或该案例已下线。请在下方搜索其他记录。',
+          'This public case could not be found. The link may be incorrect or the case may have been removed. Try searching the list.');
+        message.hidden=false;
+        save('replaceState',listQuery(),memo());
+      } else if (cached?.focus) {
+        listFocus(cached.focus,cached.scroll);
+      }
+    } finally {replaying=false;}
+  }
+  function init() {
+    for (const issue of publicItems) {
+      const id=works.get(issue.keys[0]);
+      if (id===undefined || !issue.hasDispute || byId.has(issue.id)) throw Error('Invalid public case');
+      byId.set(issue.id,{id,key:issue.id,issue});
+    }
+    ready=true;
+    restore();
+  }
+  function control(a) {
+    const label=t('复制案例链接','Copy case link');
+    return '<span class="caseCopy"><button type="button" data-share-case="'+esc(a.id)+'" title="'+label+'" aria-label="'+
+      esc(label+' · '+language(a.topic))+'">'+icon('M9 15l6-6m-4-3 2-2a5 5 0 017 7l-2 2m-5 5-2 2a5 5 0 01-7-7l2-2')+
+      '<span>'+t('复制链接','Copy link')+'</span></button><span role="status" class="caseFeedback"></span></span>';
+  }
+  async function copy(button) {
+    const key=button.dataset.shareCase;
+    if (!byId.has(key)) return;
+    const link=canonical+'?'+caseQuery(key).toString();
+    const holder=button.parentElement, status=holder.querySelector('.caseFeedback');
+    clearTimeout(timers.get(holder));
+    status.textContent='';
+    holder.querySelector('.manualLink')?.remove();
+    try {
+      await navigator.clipboard.writeText(link);
+      if (!button.isConnected) return;
+      status.textContent=t('已复制','Copied');
+      holder.classList.add('copied');
+      timers.set(holder,setTimeout(()=>{holder.classList.remove('copied');status.textContent='';},1800));
+    } catch {
+      if (!button.isConnected) return;
+      holder.classList.remove('copied');
+      const field=document.createElement('input');
+      field.type='text';field.readOnly=true;field.className='manualLink';field.value=link;
+      field.setAttribute('aria-label',t('链接已选中，请手动复制','Link selected. Copy it manually.'));
+      field.addEventListener('focus',()=>field.select());
+      status.textContent=t('请手动复制','Copy manually');
+      holder.append(field);field.focus();field.select();
+    }
+  }
+  document.addEventListener('click',event=>{
+    const b=event.target.closest('button[data-share-case]');
+    if (b) copy(b);
+  });
+  window.addEventListener('popstate',restore);
+  modal.addEventListener('close',close);
+  return {init,open,remember,control};
+})();
+
 async function startLibrary() {
   try {
     const masks = [];
@@ -3398,9 +3609,9 @@ async function startLibrary() {
     reader = createReader(fieldConfig, reviewConfig, rows, masks);
     prepareIssues();
     years = buildYearIndex();
-    rerun();
     $('#loading').hidden = true;
     $('#shell').hidden = false;
+    caseLinks.init();
     alignSource();
   } catch (error) {
     indexError(error);
